@@ -59,6 +59,8 @@ Cloud launches are **Azure and DigitalOcean only** — the AWS and GCP workers w
 
 ## 🏛️ Architecture
 
+See the [repository overview](docs/architecture/repository-overview.md) for source-backed component responsibilities, entry points, and open questions.
+
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                         Orbit Platform                          │
