@@ -2,6 +2,7 @@ package templating
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -119,5 +120,67 @@ func TestQuoteRoundTrip(t *testing.T) {
 				})
 			}
 		})
+	}
+}
+
+// Exercise every C0/C1 code point, not only representative range endpoints.
+func TestQuoteAllControlCharacters(t *testing.T) {
+	quote := FuncMap()["quote"].(func(string) string)
+	for r := rune(0); r <= 0x9f; r++ {
+		if r >= 0x20 && r < 0x7f {
+			continue
+		}
+		t.Run(fmt.Sprintf("U+%04X", r), func(t *testing.T) {
+			escape := fmt.Sprintf(`\u%04x`, r)
+			switch r {
+			case '\b':
+				escape = `\b`
+			case '\t':
+				escape = `\t`
+			case '\n':
+				escape = `\n`
+			case '\f':
+				escape = `\f`
+			case '\r':
+				escape = `\r`
+			}
+			value := " café <>&日本語 " + string(r) + " \\n\t\n"
+			want := `" café <>&日本語 ` + escape + ` \\n\t\n"`
+			assert.Equal(t, want, quote(value))
+			for _, format := range []struct {
+				name, template string
+				decode         func([]byte, interface{}) error
+			}{
+				{"JSON", `{"description": {{ .v | quote }}}`, json.Unmarshal},
+				{"YAML", `description: {{ .v | quote }}`, yaml.Unmarshal},
+			} {
+				t.Run(format.name, func(t *testing.T) {
+					out, err := Render(format.template, map[string]string{"v": value})
+					if !assert.NoError(t, err) {
+						return
+					}
+					var document map[string]string
+					if assert.NoError(t, format.decode([]byte(out), &document)) {
+						assert.Equal(t, map[string]string{"description": value}, document)
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestQuoteCompatibilityAndErrors(t *testing.T) {
+	assert.Equal(t, `"orders"`, FuncMap()["quote"].(func(string) string)("orders"))
+	// quote's readable HTML must not change the separate toJson helper.
+	toJSON := FuncMap()["toJson"].(func(interface{}) (string, error))
+	got, err := toJSON("<>&")
+	assert.NoError(t, err)
+	assert.Equal(t, `"\u003c\u003e\u0026"`, got)
+	_, err = toJSON(make(chan int))
+	assert.Error(t, err)
+	for _, content := range []string{`{{ .missing | quote }}`, `{{ quote 42 }}`} {
+		out, err := Render(content, map[string]string{})
+		assert.Error(t, err)
+		assert.Empty(t, out)
 	}
 }
