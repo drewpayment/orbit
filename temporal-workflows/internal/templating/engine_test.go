@@ -34,6 +34,18 @@ func TestRender(t *testing.T) {
 			want:    "Orders",
 		},
 		{
+			name:    "Unicode pascal pipeline",
+			content: "type {{.SERVICE_NAME | pascalCase}} struct{}",
+			vars:    map[string]string{"SERVICE_NAME": "éclair-service"},
+			want:    "type ÉclairService struct{}",
+		},
+		{
+			name:    "Unicode camel pipeline",
+			content: "var {{.SERVICE_NAME | camelCase}} = 1",
+			vars:    map[string]string{"SERVICE_NAME": "привет-мир"},
+			want:    "var приветМир = 1",
+		},
+		{
 			name:      "go-template control flow untouched, missing key errors under missingkey=error",
 			content:   "{{- if .Values.foo }}bar{{- end }}",
 			vars:      map[string]string{"SERVICE_NAME": "orders"},
@@ -73,6 +85,18 @@ func TestRenderName(t *testing.T) {
 			input: "{{SERVICE_NAME}}-service",
 			vars:  map[string]string{"SERVICE_NAME": "orders"},
 			want:  "orders-service",
+		},
+		{
+			name:  "Unicode pascal file name",
+			input: "{{.SERVICE_NAME | pascalCase}}.go",
+			vars:  map[string]string{"SERVICE_NAME": "my-éclair"},
+			want:  "MyÉclair.go",
+		},
+		{
+			name:  "Unicode camel file name",
+			input: "{{.SERVICE_NAME | camelCase}}.go",
+			vars:  map[string]string{"SERVICE_NAME": "éclair-service"},
+			want:  "éclairService.go",
 		},
 		{
 			name:  "no template syntax is unchanged",

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"text/template"
 	"unicode"
+	"unicode/utf8"
 )
 
 // FuncMap returns the curated set of template helper functions available to
@@ -135,7 +136,9 @@ func pascalCase(s string) string {
 			continue
 		}
 		lower := strings.ToLower(w)
-		b.WriteString(strings.ToUpper(lower[:1]) + lower[1:])
+		first, size := utf8.DecodeRuneInString(lower)
+		b.WriteRune(unicode.ToUpper(first))
+		b.WriteString(lower[size:])
 	}
 	return b.String()
 }
@@ -145,5 +148,6 @@ func camelCase(s string) string {
 	if p == "" {
 		return p
 	}
-	return strings.ToLower(p[:1]) + p[1:]
+	first, size := utf8.DecodeRuneInString(p)
+	return string(unicode.ToLower(first)) + p[size:]
 }
