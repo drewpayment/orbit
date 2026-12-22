@@ -2,6 +2,7 @@ package templating
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"text/template"
 	"unicode"
@@ -21,7 +22,7 @@ func FuncMap() template.FuncMap {
 		"trimSuffix": func(s, suffix string) string { return strings.TrimSuffix(s, suffix) },
 		"replace":    func(s, old, new string) string { return strings.ReplaceAll(s, old, new) },
 		"default":    defaultFn,
-		"quote":      func(s string) string { return `"` + s + `"` },
+		"quote":      quoteString,
 		"kebabCase":  kebabCase,
 		"snakeCase":  snakeCase,
 		"pascalCase": pascalCase,
@@ -35,6 +36,29 @@ func FuncMap() template.FuncMap {
 		"nindent":    nindent,
 		"toJson":     toJSON,
 	}
+}
+
+// quoteString emits a JSON string that also round-trips as a YAML quoted scalar.
+func quoteString(s string) string {
+	var encoded strings.Builder
+	encoder := json.NewEncoder(&encoded)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(s); err != nil {
+		// A concrete string and an in-memory writer cannot fail to encode.
+		panic(err)
+	}
+
+	var quoted strings.Builder
+	for _, r := range strings.TrimSuffix(encoded.String(), "\n") {
+		// JSON permits these literally, but YAML rejects them or (U+0085)
+		// folds them into spaces. The encoder already escapes U+2028/U+2029.
+		if (r >= '\u007f' && r <= '\u009f') || r == '\ufffe' || r == '\uffff' {
+			fmt.Fprintf(&quoted, `\u%04x`, r)
+		} else {
+			quoted.WriteRune(r)
+		}
+	}
+	return quoted.String()
 }
 
 func titleCase(s string) string {
