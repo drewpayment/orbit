@@ -1,9 +1,11 @@
 package templating
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"gopkg.in/yaml.v3"
 )
 
 func TestFuncMap(t *testing.T) {
@@ -66,4 +68,56 @@ func TestFuncMap(t *testing.T) {
 
 	jsonOut := call(t, "toJson", map[string]string{"key": "value"})
 	assert.JSONEq(t, `{"key":"value"}`, jsonOut.(string))
+}
+
+func TestQuoteRoundTrip(t *testing.T) {
+	quote := FuncMap()["quote"].(func(string) string)
+	cases := []struct {
+		name, value, want string
+	}{
+		{"plain", "orders", `"orders"`},
+		{"quotes", `say "hi"`, `"say \"hi\""`},
+		{"backslashes", `path\name\`, `"path\\name\\"`},
+		{"newline and tab", "line\n\tend", `"line\n\tend"`},
+		{"empty", "", `""`},
+		{"HTML", "<>&", `"<>&"`},
+		{"non-ASCII", "café 日本語 😀", `"café 日本語 😀"`},
+		{"carriage return", "a\rb", `"a\rb"`},
+		{"controls", "\x00\x01\b\f\x1f", `"\u0000\u0001\b\f\u001f"`},
+		{"YAML controls", "\u007f\u0080\u0084\u0086\u009f", `"\u007f\u0080\u0084\u0086\u009f"`},
+		{"next line", "a\u0085b", `"a\u0085b"`},
+		{"line separators", "a\u2028b\u2029c", `"a\u2028b\u2029c"`},
+		{"YAML forbidden", "\ufffe\uffff", `"\ufffe\uffff"`},
+		{"printable boundaries", "~\u00a0\ufffd", `"~ �"`},
+		{"trailing whitespace", " value \n\t", `" value \n\t"`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := quote(tc.value)
+			assert.Equal(t, tc.want, got)
+			for _, format := range []struct {
+				name, content, want string
+				decode              func([]byte, interface{}) error
+			}{
+				{"JSON", `{"description": {{ .v | quote }}}`, `{"description": ` + tc.want + `}`, json.Unmarshal},
+				{"YAML", `description: {{ .v | quote }}`, `description: ` + tc.want, yaml.Unmarshal},
+			} {
+				t.Run(format.name, func(t *testing.T) {
+					var scalar string
+					if assert.NoError(t, format.decode([]byte(got), &scalar)) {
+						assert.Equal(t, tc.value, scalar)
+					}
+					rendered, err := Render(format.content, map[string]string{"v": tc.value})
+					if !assert.NoError(t, err) {
+						return
+					}
+					assert.Equal(t, format.want, rendered)
+					var document map[string]string
+					if assert.NoError(t, format.decode([]byte(rendered), &document)) {
+						assert.Equal(t, map[string]string{"description": tc.value}, document)
+					}
+				})
+			}
+		})
+	}
 }
