@@ -2,9 +2,52 @@ package templating
 
 import (
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 )
+
+func TestFuncMapCasing(t *testing.T) {
+	tests := []struct {
+		name, input, pascal, camel, kebab, snake string
+	}{
+		{"accented Latin", "éclair-service", "ÉclairService", "éclairService", "éclair-service", "éclair_service"},
+		{"later multibyte word", "my-éclair", "MyÉclair", "myÉclair", "my-éclair", "my_éclair"},
+		{"Cyrillic", "привет-мир", "ПриветМир", "приветМир", "привет-мир", "привет_мир"},
+		{"three-byte uncased", "東京-service", "東京Service", "東京Service", "東京-service", "東京_service"},
+		{"four-byte uncased", "😀-service", "😀Service", "😀Service", "😀-service", "😀_service"},
+		{"four-byte cased", "𐐨-service", "𐐀Service", "𐐨Service", "𐐨-service", "𐐨_service"},
+		{"case conversion changes byte width", "ȿuffix-service", "ⱾuffixService", "ȿuffixService", "ȿuffix-service", "ȿuffix_service"},
+		{"whole-word lower changes byte width", "KELVIN-service", "KelvinService", "kelvinService", "kelvin-service", "kelvin_service"},
+		{"Unicode case boundaries", "ÉclairService", "ÉclairService", "éclairService", "éclair-service", "éclair_service"},
+		{"separators", " my-service_name\tvalue ", "MyServiceNameValue", "myServiceNameValue", "my-service-name-value", "my_service_name_value"},
+		{"camel input", "myService", "MyService", "myService", "my-service", "my_service"},
+		{"Pascal input", "MyService", "MyService", "myService", "my-service", "my_service"},
+		{"acronyms", "HTTPServerID", "HttpServerId", "httpServerId", "http-server-id", "http_server_id"},
+		{"digits", "version2Service", "Version2Service", "version2Service", "version2-service", "version2_service"},
+		{"empty", "", "", "", "", ""},
+		{"delimiter only", "-_ \t\n", "", "", "", ""},
+	}
+	fm := FuncMap()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, helper := range []struct {
+				name, want string
+			}{
+				{"pascalCase", tt.pascal},
+				{"camelCase", tt.camel},
+				{"kebabCase", tt.kebab},
+				{"snakeCase", tt.snake},
+			} {
+				t.Run(helper.name, func(t *testing.T) {
+					got := fm[helper.name].(func(string) string)(tt.input)
+					assert.Equal(t, helper.want, got)
+					assert.True(t, utf8.ValidString(got), "output must be valid UTF-8: %q", got)
+				})
+			}
+		})
+	}
+}
 
 func TestFuncMap(t *testing.T) {
 	fm := FuncMap()
